@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#16233b">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<title>NeuroVitals Dashboard</title>
+<style>
+  :root {
+    --bg: #f4f6f9; --card: #ffffff; --ink: #191919; --ink2: #5c6370; --line: #e3e6eb;
+    --accent: #2563c9;
+    --rest: #1f8a4c; --rest-bg: #e6f4ec;
+    --act: #2563c9; --act-bg: #e7eefb;
+    --stress: #c62828; --stress-bg: #fdeaea;
+    --warn: #b26a00; --warn-bg: #fff4e0;
+    --idle: #6b7280; --idle-bg: #eef0f3;
+    --radius: 14px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f141c; --card: #18202b; --ink: #eef1f5; --ink2: #9aa4b2; --line: #2a3442;
+      --accent: #6ea2ff;
+      --rest: #4cc27f; --rest-bg: #15301f;
+      --act: #6ea2ff; --act-bg: #182a47;
+      --stress: #ff6b6b; --stress-bg: #3a1a1c;
+      --warn: #f0b545; --warn-bg: #3a2c12;
+      --idle: #9aa4b2; --idle-bg: #222b37;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; align-items: center; gap: 10px; padding: 14px 16px;
+           background: #16233b; color: #fff; position: sticky; top: 0; z-index: 5; }
+  header h1 { font-size: 18px; margin: 0; font-weight: 650; letter-spacing: .2px; }
+  header .sub { font-size: 12px; opacity: .75; }
+  header .grow { flex: 1; }
+  .pill { font-size: 12px; padding: 4px 10px; border-radius: 99px; background: rgba(255,255,255,.14); white-space: nowrap; }
+  .pill.on { background: #1f8a4c; } .pill.demo { background: #b26a00; }
+  main { max-width: 1100px; margin: 0 auto; padding: 14px; display: grid; gap: 14px;
+         grid-template-columns: repeat(12, 1fr); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; grid-column: span 12; min-width: 0; }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .6px; color: var(--ink2); margin: 0 0 10px; font-weight: 650; }
+  @media (min-width: 820px) {
+    .w4 { grid-column: span 4; } .w6 { grid-column: span 6; } .w8 { grid-column: span 8; }
+  }
+  button { font: inherit; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink);
+           padding: 9px 14px; cursor: pointer; min-height: 40px; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button.danger { background: var(--stress); border-color: var(--stress); color: #fff; font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+  /* state card */
+  #stateCard { display: flex; gap: 16px; align-items: center; transition: background .3s; }
+  #stateIcon { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; font-size: 30px; flex: none; color: #fff; }
+  #stateLabel { font-size: 28px; font-weight: 700; line-height: 1.1; }
+  #stateDetail { color: var(--ink2); font-size: 14px; margin-top: 2px; }
+  .st-rest { background: var(--rest-bg) !important; } .st-rest #stateIcon { background: var(--rest); }
+  .st-activity { background: var(--act-bg) !important; } .st-activity #stateIcon { background: var(--act); }
+  .st-stress { background: var(--stress-bg) !important; } .st-stress #stateIcon { background: var(--stress); }
+  .st-warn { background: var(--warn-bg) !important; } .st-warn #stateIcon { background: var(--warn); }
+  .st-idle #stateIcon { background: var(--idle); }
+
+  /* probability bars */
+  .prob { display: grid; grid-template-columns: 70px 1fr 44px; gap: 8px; align-items: center; margin: 6px 0; font-size: 13px; }
+  .bar { height: 10px; border-radius: 99px; background: var(--idle-bg); overflow: hidden; }
+  .bar > i { display: block; height: 100%; width: 0; border-radius: 99px; transition: width .4s; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink2); }
+
+  /* tiles */
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .tile { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+  .tile .k { font-size: 12px; color: var(--ink2); }
+  .tile .v { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; }
+  .tile .u { font-size: 13px; color: var(--ink2); font-weight: 500; }
+
+  canvas { width: 100%; display: block; }
+  .chartwrap { position: relative; }
+  .tip { position: absolute; pointer-events: none; background: var(--ink); color: var(--card); font-size: 12px;
+         padding: 4px 8px; border-radius: 6px; white-space: nowrap; display: none; transform: translate(-50%, -120%); }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--ink2); margin-top: 6px; flex-wrap: wrap; }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; background: var(--c); }
+
+  /* alert banner */
+  #alertBanner { display: none; grid-column: span 12; background: var(--stress); color: #fff; border-radius: var(--radius);
+                 padding: 14px 16px; align-items: center; gap: 12px; flex-wrap: wrap; animation: pulse 1.2s infinite; }
+  #alertBanner b { font-size: 18px; }
+  #alertBanner button { background: #fff; color: var(--stress); border: none; font-weight: 700; }
+  @keyframes pulse { 50% { filter: brightness(1.15); } }
+
+  /* log */
+  #log { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow: auto; font-size: 13px; }
+  #log li { padding: 7px 0; border-bottom: 1px solid var(--line); display: flex; gap: 10px; }
+  #log li time { color: var(--ink2); font-variant-numeric: tabular-nums; flex: none; }
+  #log li.alert { color: var(--stress); font-weight: 600; }
+  label { font-size: 13px; color: var(--ink2); display: block; margin: 10px 0 4px; }
+  input[type=text] { width: 100%; font: inherit; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--line);
+                     background: var(--bg); color: var(--ink); }
+  .note { font-size: 12px; color: var(--ink2); margin-top: 8px; }
+  .warnbox { background: var(--warn-bg); color: var(--ink); border-radius: 10px; padding: 10px 12px; font-size: 13px; margin-bottom: 10px; display: none; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  td { padding: 4px 0; } td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>NeuroVitals</h1>
+    <div class="sub" id="wearerName">Stress monitoring glove</div>
+  </div>
+  <div class="grow"></div>
+  <span class="pill" id="connPill">Not connected</span>
+</header>
+
+<main>
+  <div id="alertBanner" role="alert">
+    <b>⚠ Sustained stress detected</b>
+    <span id="alertText" style="flex:1;min-width:180px"></span>
+    <button id="ackBtn">I'm OK / Handled</button>
+  </div>
+
+  <section class="card">
+    <div class="warnbox" id="btWarn"></div>
+    <div class="row">
+      <button class="primary" id="connectBtn">Connect to glove</button>
+      <button id="calBtn" disabled>Recalibrate (3 min rest)</button>
+      <button id="demoBtn">Demo mode</button>
+      <button id="csvBtn">Download session CSV</button>
+    </div>
+  </section>
+
+  <section class="card w8" id="stateCard">
+    <div id="stateIcon">–</div>
+    <div style="min-width:0">
+      <div id="stateLabel">Waiting</div>
+      <div id="stateDetail">Connect the glove to start monitoring.</div>
+    </div>
+  </section>
+
+  <section class="card w4">
+    <h2>Model confidence</h2>
+    <div class="prob"><span>Rest</span><div class="bar"><i id="pRest" style="background:var(--rest)"></i></div><span class="num" id="pRestN">–</span></div>
+    <div class="prob"><span>Activity</span><div class="bar"><i id="pAct" style="background:var(--act)"></i></div><span class="num" id="pActN">–</span></div>
+    <div class="prob"><span>Stress</span><div class="bar"><i id="pStr" style="background:var(--stress)"></i></div><span class="num" id="pStrN">–</span></div>
+    <div class="note" id="voteNote">Alert needs 3 of the last 4 windows = stress.</div>
+  </section>
+
+  <section class="card">
+    <h2>Live vitals</h2>
+    <div class="tiles">
+      <div class="tile"><div class="k">Heart rate</div><div class="v"><span id="hrV">–</span> <span class="u">bpm</span></div></div>
+      <div class="tile"><div class="k">Skin conductance</div><div class="v"><span id="edaV">–</span> <span class="u">µS</span></div></div>
+      <div class="tile"><div class="k">Stress windows (last 4)</div><div class="v"><span id="votesV">–</span> <span class="u">/ 4</span></div></div>
+    </div>
+  </section>
+
+  <section class="card w6">
+    <h2>Heart rate <span style="text-transform:none">(bpm)</span></h2>
+    <div class="chartwrap"><canvas id="hrChart" height="180"></canvas><div class="tip" id="hrTip"></div></div>
+  </section>
+  <section class="card w6">
+    <h2>Skin conductance <span style="text-transform:none">(µS)</span></h2>
+    <div class="chartwrap"><canvas id="edaChart" height="180"></canvas><div class="tip" id="edaTip"></div></div>
+  </section>
+
+  <section class="card">
+    <h2>State timeline (one block = 15 s)</h2>
+    <div class="chartwrap"><canvas id="tlChart" height="46"></canvas><div class="tip" id="tlTip"></div></div>
+    <div class="legend">
+      <span style="--c:var(--rest)">Rest</span><span style="--c:var(--act)">Activity</span>
+      <span style="--c:var(--stress)">Stress</span><span style="--c:var(--idle)">Calibrating / no contact</span>
+    </div>
+  </section>
+
+  <section class="card w6">
+    <h2>Session summary</h2>
+    <table>
+      <tr><td>Monitoring time</td><td id="sTime">0 min</td></tr>
+      <tr><td>Time at rest</td><td id="sRest">–</td></tr>
+      <tr><td>Time active</td><td id="sAct">–</td></tr>
+      <tr><td>Time stressed</td><td id="sStr">–</td></tr>
+      <tr><td>Alerts raised</td><td id="sAlerts">0</td></tr>
+      <tr><td>Average heart rate</td><td id="sHr">–</td></tr>
+    </table>
+  </section>
+
+  <section class="card w6">
+    <h2>Event log</h2>
+    <ul id="log"></ul>
+  </section>
+
+  <section class="card">
+    <h2>Alert settings</h2>
+    <label for="nameIn">Wearer's name (shown in alerts)</label>
+    <input type="text" id="nameIn" placeholder="e.g. Ravi">
+    <label for="topicIn">Caregiver ntfy topic (primary contact)</label>
+    <input type="text" id="topicIn" placeholder="e.g. neurovitals-ravi-7f3k9q" autocomplete="off">
+    <label for="topic2In">Backup contact ntfy topic (gets the alert if not handled within 2 minutes)</label>
+    <input type="text" id="topic2In" placeholder="optional" autocomplete="off">
+    <div class="row" style="margin-top:12px">
+      <button id="saveBtn" class="primary">Save settings</button>
+      <button id="notifBtn">Allow phone notifications</button>
+      <button id="testBtn" class="danger">Send test alert</button>
+    </div>
+    <p class="note">Caregivers install the free <b>ntfy</b> app (Android / iOS) and subscribe to the same topic name.
+      Pick a long, hard-to-guess topic name: anyone who knows it can read the alerts. Alerts include the time and,
+      if you allow it, the phone's location as a Google Maps link. Keep this page open while monitoring.</p>
+  </section>
+</main>
+
+<script>
+"use strict";
+/* ---------------- constants matching the firmware (config.h) ---------------- */
+const SERVICE = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
+const STATUS  = "6e400003-b5a3-f393-e0a9-e50e24dcca9e";   // notify: JSON every 15 s
+const CMD     = "6e400002-b5a3-f393-e0a9-e50e24dcca9e";   // write "CAL"
+const WINDOW_S = 15, MAX_POINTS = 240;                     // 240 x 15 s = 1 hour on screen
+const ESCALATE_MS = 2 * 60 * 1000;
+
+const $ = id => document.getElementById(id);
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+/* ---------------- state ---------------- */
+let device = null, cmdChar = null, demoTimer = null;
+const hist = [];          // {t, state, cls, hr, eda, p, votes, alert}
+const session = { start: null, alerts: 0 };
+let pendingAlert = null;  // {time, timer}
+let settings = { name: "", topic: "", topic2: "" };
+
+/* ---------------- settings (localStorage is optional) ---------------- */
+function loadSettings() {
+  try { Object.assign(settings, JSON.parse(localStorage.getItem("nv_settings") || "{}")); } catch (e) {}
+  $("nameIn").value = settings.name; $("topicIn").value = settings.topic; $("topic2In").value = settings.topic2;
+  $("wearerName").textContent = settings.name ? `Monitoring: ${settings.name}` : "Stress monitoring glove";
+}
+function saveSettings() {
+  settings.name = $("nameIn").value.trim();
+  settings.topic = $("topicIn").value.trim().replace(/[^A-Za-z0-9_-]/g, "");
+  settings.topic2 = $("topic2In").value.trim().replace(/[^A-Za-z0-9_-]/g, "");
+  $("topicIn").value = settings.topic; $("topic2In").value = settings.topic2;
+  try { localStorage.setItem("nv_settings", JSON.stringify(settings)); } catch (e) {}
+  loadSettings(); log("Settings saved");
+}
+
+/* ---------------- event log ---------------- */
+function log(msg, cls) {
+  const li = document.createElement("li");
+  if (cls) li.className = cls;
+  li.innerHTML = `<time>${new Date().toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", second: "2-digit"})}</time><span></span>`;
+  li.lastChild.textContent = msg;
+  $("log").prepend(li);
+}
+
+/* ---------------- Bluetooth ---------------- */
+function checkBluetooth() {
+  if (!navigator.bluetooth) {
+    const w = $("btWarn");
+    w.style.display = "block";
+    w.innerHTML = "This browser can't use Bluetooth. Open this page in <b>Chrome on Android</b> or <b>Chrome / Edge on a laptop</b> " +
+      "(iPhone Safari doesn't support Web Bluetooth). You can still try <b>Demo mode</b>.";
+    $("connectBtn").disabled = true;
+  }
+}
+async function connect() {
+  stopDemo();
+  try {
+    device = await navigator.bluetooth.requestDevice({ filters: [{ name: "NeuroVitals" }], optionalServices: [SERVICE] });
+    device.addEventListener("gattserverdisconnected", onDisconnect);
+    setConn("Connecting…");
+    const server = await device.gatt.connect();
+    const svc = await server.getPrimaryService(SERVICE);
+    const st = await svc.getCharacteristic(STATUS);
+    cmdChar = await svc.getCharacteristic(CMD);
+    st.addEventListener("characteristicvaluechanged", e => handleText(new TextDecoder().decode(e.target.value)));
+    await st.startNotifications();
+    setConn("Connected", "on");
+    $("calBtn").disabled = false;
+    if (!session.start) session.start = Date.now();
+    log("Glove connected");
+    requestWakeLock();
+  } catch (err) {
+    setConn("Not connected");
+    log("Connection failed: " + err.message);
+  }
+}
+function onDisconnect() {
+  setConn("Disconnected");
+  $("calBtn").disabled = true;
+  log("Glove disconnected, trying to reconnect…");
+  reconnect(1);
+}
+async function reconnect(attempt) {
+  if (!device || attempt > 5) return;
+  try {
+    const server = await device.gatt.connect();
+    const svc = await server.getPrimaryService(SERVICE);
+    const st = await svc.getCharacteristic(STATUS);
+    cmdChar = await svc.getCharacteristic(CMD);
+    st.addEventListener("characteristicvaluechanged", e => handleText(new TextDecoder().decode(e.target.value)));
+    await st.startNotifications();
+    setConn("Connected", "on"); $("calBtn").disabled = false; log("Reconnected");
+  } catch (e) { setTimeout(() => reconnect(attempt + 1), 3000 * attempt); }
+}
+async function recalibrate() {
+  if (!cmdChar) return;
+  try { await cmdChar.writeValue(new TextEncoder().encode("CAL")); log("Recalibration started: sit still for 3 minutes"); }
+  catch (e) { log("Recalibrate failed: " + e.message); }
+}
+function setConn(text, kind) { const p = $("connPill"); p.textContent = text; p.className = "pill" + (kind ? " " + kind : ""); }
+
+let wakeLock = null;
+async function requestWakeLock() {   // keeps the phone screen on while monitoring
+  try { if ("wakeLock" in navigator) wakeLock = await navigator.wakeLock.request("screen"); } catch (e) {}
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && (device || demoTimer)) requestWakeLock(); });
+
+/* ---------------- message handling ---------------- */
+function handleText(txt) {
+  let m;
+  try { m = JSON.parse(txt); }
+  catch (e) { log("Couldn't read a message from the glove (it may have been cut off)"); return; }
+  handle(m);
+}
+function handle(m, tSim) {
+  lastRaw = m;
+  const now = tSim || Date.now();
+  const rec = { t: now, state: m.state || "?", cls: m.cls || null, hr: num(m.hr), eda: num(m.eda),
+                p: Array.isArray(m.p) ? m.p : null, votes: m.votes ?? null, alert: m.alert === 1 };
+  hist.push(rec); if (hist.length > 5000) hist.shift();
+  if (!session.start) session.start = now;
+  render(rec);
+  if (rec.alert) raiseAlert(rec);
+}
+const num = v => (typeof v === "number" && isFinite(v) && v > 0) ? v : null;
+
+/* ---------------- rendering ---------------- */
+const STATE_UI = {
+  rest:     { cls: "st-rest",     icon: "✓", label: "Calm / resting",     detail: "Body signals look relaxed." },
+  activity: { cls: "st-activity", icon: "⟳", label: "Physically active",  detail: "Movement detected; raised heart rate is expected." },
+  stress:   { cls: "st-stress",   icon: "!", label: "Stress detected",    detail: "Signs of stress in this window." },
+};
+function render(r) {
+  const card = $("stateCard");
+  let ui;
+  if (r.state === "RUNNING" && STATE_UI[r.cls]) ui = STATE_UI[r.cls];
+  else if (r.state === "CALIBRATING") ui = { cls: "st-warn", icon: "⧗", label: "Calibrating",
+      detail: `Sit still and relax: learning your resting baseline (${progressText()}).` };
+  else if (r.state === "NO_CONTACT") ui = { cls: "st-warn", icon: "✋", label: "No skin contact", detail: "Check the finger electrodes and the thumb sensor." };
+  else ui = { cls: "st-idle", icon: "–", label: "Waiting", detail: "" };
+  card.className = "card w8 " + ui.cls;
+  $("stateIcon").textContent = ui.icon; $("stateLabel").textContent = ui.label; $("stateDetail").textContent = ui.detail;
+
+  const p = r.p || [0, 0, 0];
+  [["pRest", 0], ["pAct", 1], ["pStr", 2]].forEach(([id, i]) => {
+    $(id).style.width = (r.p ? p[i] * 100 : 0) + "%";
+    $(id + "N").textContent = r.p ? Math.round(p[i] * 100) + "%" : "–";
+  });
+  $("hrV").textContent = r.hr ? Math.round(r.hr) : "–";
+  $("edaV").textContent = r.eda ? r.eda.toFixed(2) : "–";
+  $("votesV").textContent = r.votes ?? "–";
+  drawAll(); summary();
+}
+let lastRaw = null;
+function progressText() { const m = lastRaw; return m && m.progress ? `window ${m.progress} of ${m.of}` : "about 3 minutes"; }
+
+function summary() {
+  if (!session.start) return;
+  const run = hist.filter(h => h.state === "RUNNING");
+  const mins = n => (n * WINDOW_S / 60).toFixed(1) + " min";
+  const c = k => run.filter(h => h.cls === k).length;
+  const span = hist.length ? (hist.at(-1).t - hist[0].t) / 1000 + WINDOW_S : 0;
+  $("sTime").textContent = (span / 60).toFixed(1) + " min";
+  $("sRest").textContent = mins(c("rest")); $("sAct").textContent = mins(c("activity")); $("sStr").textContent = mins(c("stress"));
+  $("sAlerts").textContent = session.alerts;
+  const hrs = hist.map(h => h.hr).filter(Boolean);
+  $("sHr").textContent = hrs.length ? Math.round(hrs.reduce((a, b) => a + b, 0) / hrs.length) + " bpm" : "–";
+}
+
+/* ---------------- charts (plain canvas, no libraries) ---------------- */
+function setupCanvas(cv) {
+  if (!cv.dataset.h) cv.dataset.h = cv.getAttribute("height");
+  const dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = +cv.dataset.h;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); cv.style.height = h + "px"; }
+  const ctx = cv.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
+  return { ctx, w, h };
+}
+function lineChart(id, key, color, fmt) {
+  const cv = $(id), { ctx, w, h } = setupCanvas(cv);
+  const pts = hist.slice(-MAX_POINTS);
+  const L = 38, R = 10, T = 10, B = 22;
+  const vals = pts.map(p => p[key]).filter(v => v != null);
+  ctx.font = "11px system-ui"; ctx.fillStyle = css("--ink2");
+  if (vals.length < 1) { ctx.fillText("No data yet", L, h / 2); cv._pts = []; return; }
+  let lo = Math.min(...vals), hi = Math.max(...vals); const pad = Math.max((hi - lo) * 0.15, key === "hr" ? 5 : 0.2);
+  lo -= pad; hi += pad;
+  const x = i => L + (pts.length < 2 ? (w - L - R) / 2 : i * (w - L - R) / (pts.length - 1));
+  const y = v => T + (1 - (v - lo) / (hi - lo)) * (h - T - B);
+  // stress shading behind the line
+  pts.forEach((p, i) => { if (p.cls === "stress" && p.state === "RUNNING") {
+    const xw = pts.length < 2 ? 8 : (w - L - R) / (pts.length - 1);
+    ctx.fillStyle = css("--stress-bg"); ctx.fillRect(x(i) - xw / 2, T, xw, h - T - B); } });
+  // grid + y labels
+  ctx.strokeStyle = css("--line"); ctx.lineWidth = 1; ctx.fillStyle = css("--ink2");
+  for (let k = 0; k <= 3; k++) {
+    const v = lo + (hi - lo) * k / 3, yy = y(v);
+    ctx.beginPath(); ctx.moveTo(L, yy); ctx.lineTo(w - R, yy); ctx.stroke();
+    ctx.fillText(fmt(v), 2, yy + 4);
+  }
+  // x labels: first and last time
+  const tl = t => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  ctx.fillText(tl(pts[0].t), L, h - 6);
+  const last = tl(pts.at(-1).t); ctx.fillText(last, w - R - ctx.measureText(last).width, h - 6);
+  // line
+  ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.lineJoin = "round"; ctx.beginPath();
+  let started = false;
+  pts.forEach((p, i) => { if (p[key] == null) { started = false; return; }
+    if (!started) { ctx.moveTo(x(i), y(p[key])); started = true; } else ctx.lineTo(x(i), y(p[key])); });
+  ctx.stroke();
+  const lp = [...pts].reverse().find(p => p[key] != null);
+  if (lp) { const i = pts.indexOf(lp); ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x(i), y(lp[key]), 4, 0, 7); ctx.fill(); }
+  cv._pts = pts.map((p, i) => ({ x: x(i), y: p[key] != null ? y(p[key]) : null, p }));
+}
+function timeline() {
+  const cv = $("tlChart"), { ctx, w, h } = setupCanvas(cv);
+  const pts = hist.slice(-MAX_POINTS), n = Math.max(pts.length, 40), bw = w / n;
+  const col = p => p.state === "RUNNING" ? css({ rest: "--rest", activity: "--act", stress: "--stress" }[p.cls] || "--idle") : css("--idle");
+  pts.forEach((p, i) => { ctx.fillStyle = col(p); ctx.fillRect(i * bw + 1, 6, Math.max(bw - 2, 1), h - 12);
+    if (p.alert) { ctx.fillStyle = css("--ink"); ctx.fillRect(i * bw + 1, 0, Math.max(bw - 2, 1), 4); } });
+  cv._pts = pts.map((p, i) => ({ x: i * bw + bw / 2, y: h / 2, p, bw }));
+}
+function drawAll() {
+  lineChart("hrChart", "hr", css("--stress"), v => Math.round(v));
+  lineChart("edaChart", "eda", css("--accent"), v => v.toFixed(1));
+  timeline();
+}
+function attachTip(cvId, tipId, text) {
+  const cv = $(cvId), tip = $(tipId);
+  const move = ev => {
+    const r = cv.getBoundingClientRect(), mx = (ev.touches ? ev.touches[0].clientX : ev.clientX) - r.left;
+    const pts = cv._pts || []; if (!pts.length) return;
+    let best = pts[0]; for (const q of pts) if (Math.abs(q.x - mx) < Math.abs(best.x - mx)) best = q;
+    if (Math.abs(best.x - mx) > 30) { tip.style.display = "none"; return; }
+    tip.textContent = text(best.p); tip.style.display = "block";
+    tip.style.left = best.x + "px"; tip.style.top = (best.y ?? 20) + "px";
+  };
+  cv.addEventListener("mousemove", move); cv.addEventListener("touchstart", move, { passive: true });
+  cv.addEventListener("mouseleave", () => tip.style.display = "none");
+}
+const tstr = t => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const clsName = p => p.state === "RUNNING" ? ({ rest: "Rest", activity: "Activity", stress: "Stress" }[p.cls] || p.cls) :
+                     (p.state === "CALIBRATING" ? "Calibrating" : "No contact");
+attachTip("hrChart", "hrTip", p => `${tstr(p.t)} · ${p.hr ? Math.round(p.hr) + " bpm" : "no reading"} · ${clsName(p)}`);
+attachTip("edaChart", "edaTip", p => `${tstr(p.t)} · ${p.eda ? p.eda.toFixed(2) + " µS" : "no reading"} · ${clsName(p)}`);
+attachTip("tlChart", "tlTip", p => `${tstr(p.t)} · ${clsName(p)}${p.alert ? " · ALERT" : ""}`);
+window.addEventListener("resize", drawAll);
+
+/* ---------------- alerts ---------------- */
+function getLocation() {
+  return new Promise(res => {
+    if (!navigator.geolocation) return res(null);
+    navigator.geolocation.getCurrentPosition(p => res(p.coords), () => res(null), { timeout: 8000, maximumAge: 60000 });
+  });
+}
+async function pushNtfy(topic, title, body, mapsUrl, priority) {
+  if (!topic) return false;
+  try {
+    const headers = { "Title": title, "Priority": priority || "urgent", "Tags": "warning" };
+    if (mapsUrl) { headers["Click"] = mapsUrl; headers["Actions"] = `view, Open location, ${mapsUrl}`; }
+    const r = await fetch("https://ntfy.sh/" + encodeURIComponent(topic), { method: "POST", body, headers });
+    return r.ok;
+  } catch (e) { return false; }
+}
+async function localNotify(title, body) {
+  try {
+    if (!("Notification" in window) || Notification.permission !== "granted") return;
+    const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+    const opts = { body, tag: "nv-alert", renotify: true, requireInteraction: true, vibrate: [400, 200, 400, 200, 400], icon: "icon-192.png" };
+    if (reg) reg.showNotification(title, opts); else new Notification(title, opts);
+  } catch (e) {}
+}
+function beep() {
+  try {
+    const ac = new (window.AudioContext || window.webkitAudioContext)();
+    [0, 0.35, 0.7].forEach(t0 => {
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.frequency.value = 880; o.connect(g); g.connect(ac.destination);
+      g.gain.setValueAtTime(0.0001, ac.currentTime + t0);
+      g.gain.exponentialRampToValueAtTime(0.3, ac.currentTime + t0 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + t0 + 0.28);
+      o.start(ac.currentTime + t0); o.stop(ac.currentTime + t0 + 0.3);
+    });
+  } catch (e) {}
+  try { navigator.vibrate && navigator.vibrate([400, 200, 400, 200, 400]); } catch (e) {}
+}
+async function raiseAlert(rec, isTest) {
+  session.alerts += isTest ? 0 : 1;
+  const who = settings.name || "The wearer";
+  const time = new Date(rec.t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const hr = rec.hr ? `heart rate ${Math.round(rec.hr)} bpm` : "";
+  const banner = $("alertBanner");
+  banner.style.display = "flex";
+  $("alertText").textContent = `${isTest ? "[TEST] " : ""}${time}${hr ? " · " + hr : ""}. Caregiver is being notified.`;
+  beep();
+  localNotify((isTest ? "[TEST] " : "") + "NeuroVitals: stress alert", `${who} has shown sustained stress since ${time}.`);
+  log((isTest ? "[TEST] " : "") + `ALERT: sustained stress (${hr || "no HR"})`, "alert");
+  summary();
+
+  const c = await getLocation();
+  const maps = c ? `https://maps.google.com/?q=${c.latitude.toFixed(5)},${c.longitude.toFixed(5)}` : null;
+  const title = (isTest ? "[TEST] " : "") + `${who} may need help`;
+  const body = `NeuroVitals detected sustained stress at ${time}${hr ? " (" + hr + ")" : ""}.` +
+               (maps ? ` Location: ${maps}` : " Location not available.");
+  const ok = await pushNtfy(settings.topic, title, body, maps);
+  log(settings.topic ? (ok ? "Caregiver notified" : "Could not reach ntfy (check internet)") : "No caregiver topic set: only this phone was alerted");
+
+  if (pendingAlert) clearTimeout(pendingAlert.timer);
+  pendingAlert = { title, body, maps, timer: setTimeout(async () => {
+    if (!pendingAlert) return;
+    if (settings.topic2) {
+      const ok2 = await pushNtfy(settings.topic2, "ESCALATED: " + title, body + " The first contact has not marked this as handled.", maps);
+      log(ok2 ? "Not handled in 2 min: backup contact notified" : "Escalation failed (check internet)", "alert");
+    }
+  }, ESCALATE_MS) };
+}
+async function acknowledge() {
+  $("alertBanner").style.display = "none";
+  if (pendingAlert) {
+    clearTimeout(pendingAlert.timer);
+    await pushNtfy(settings.topic, `${settings.name || "Wearer"}: alert handled`, "The stress alert was marked as handled on the NeuroVitals dashboard.", null, "default");
+    pendingAlert = null;
+  }
+  log("Alert marked as handled");
+}
+
+/* ---------------- demo mode (simulated data, clearly labelled) ---------------- */
+let demoT = 0, demoClock = 0;
+function startDemo() {
+  if (demoTimer) { stopDemo(); return; }
+  setConn("DEMO: simulated data", "demo"); $("demoBtn").textContent = "Stop demo";
+  log("Demo mode started (simulated data, not from the glove)");
+  if (!session.start) session.start = Date.now();
+  demoT = 0; const votes = []; demoClock = Date.now() - 40 * WINDOW_S * 1000;
+  hist.length = 0;
+  demoTimer = setInterval(() => {
+    demoT++;
+    // scripted story: calibrate -> rest -> walk -> rest -> stress episode -> recover
+    let m;
+    if (demoT <= 4) m = { state: "CALIBRATING", progress: demoT * 2 + 3, of: 11, hr: 72 + rnd(2), eda: 2.1 + rnd(.05) };
+    else {
+      const ph = demoT < 9 ? "rest" : demoT < 14 ? "activity" : demoT < 18 ? "rest" : demoT < 25 ? "stress" : "rest";
+      const base = { rest: [73, 2.2], activity: [104, 2.8], stress: [94, 3.9] }[ph];
+      const p = { rest: [.78, .07, .15], activity: [.08, .86, .06], stress: [.2, .04, .76] }[ph].map(v => Math.max(0, v + rnd(.05)));
+      const s = p.reduce((a, b) => a + b); const pn = p.map(v => +(v / s).toFixed(2));
+      votes.push(ph === "stress" ? 1 : 0); if (votes.length > 4) votes.shift();
+      const nv = votes.reduce((a, b) => a + b, 0);
+      m = { state: "RUNNING", cls: ph, p: pn, hr: base[0] + rnd(3), eda: base[1] + rnd(.08), votes: nv, alert: (ph === "stress" && nv === 3 && demoT === 20) ? 1 : 0 };
+    }
+    demoClock += WINDOW_S * 1000;                 // each demo tick = one 15 s window of simulated time
+    handle(m, demoClock);
+    if (demoT > 30) demoT = 4;
+  }, 1500);
+}
+function stopDemo() { if (!demoTimer) return; clearInterval(demoTimer); demoTimer = null; $("demoBtn").textContent = "Demo mode";
+  setConn(device && device.gatt.connected ? "Connected" : "Not connected", device && device.gatt.connected ? "on" : ""); log("Demo mode stopped"); }
+const rnd = a => (Math.random() * 2 - 1) * a;
+
+/* ---------------- CSV export (also handy for collecting your own data) ---------------- */
+function downloadCsv() {
+  const rows = [["time_iso", "state", "class", "p_rest", "p_activity", "p_stress", "hr_bpm", "eda_uS", "stress_votes", "alert"]];
+  hist.forEach(h => rows.push([new Date(h.t).toISOString(), h.state, h.cls ?? "", ...(h.p || ["", "", ""]),
+    h.hr != null ? h.hr.toFixed(1) : "", h.eda != null ? h.eda.toFixed(3) : "", h.votes ?? "", h.alert ? 1 : 0]));
+  const blob = new Blob([rows.map(r => r.join(",")).join("\n")], { type: "text/csv" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+  a.download = `neurovitals_${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.csv`; a.click();
+}
+
+/* ---------------- wiring ---------------- */
+$("connectBtn").onclick = connect;
+$("calBtn").onclick = recalibrate;
+$("demoBtn").onclick = startDemo;
+$("csvBtn").onclick = downloadCsv;
+$("saveBtn").onclick = saveSettings;
+$("ackBtn").onclick = acknowledge;
+$("notifBtn").onclick = async () => {
+  if (!("Notification" in window)) { log("This browser doesn't support notifications"); return; }
+  const r = await Notification.requestPermission(); log("Notification permission: " + r);
+  getLocation().then(c => log(c ? "Location access allowed" : "Location not available (alerts will be sent without it)"));
+};
+$("testBtn").onclick = () => raiseAlert({ t: Date.now(), hr: 98 }, true);
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
+loadSettings(); checkBluetooth(); drawAll(); setInterval(summary, 10000);
+</script>
+</body>
+</html>
