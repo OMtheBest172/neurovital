@@ -1,6 +1,6 @@
 // NeuroVitals service worker: lets Android Chrome show alert notifications
 // and caches the page so it opens without internet.
-const CACHE = "neurovitals-v1";
+const CACHE = "neurovitals-v2";
 const FILES = ["./", "index.html", "manifest.json", "icon-192.png", "icon-512.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener("activate", e => e.waitUntil(self.clients.claim()));
