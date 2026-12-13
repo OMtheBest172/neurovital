@@ -145,7 +145,7 @@
     <div class="prob"><span>Rest</span><div class="bar"><i id="pRest" style="background:var(--rest)"></i></div><span class="num" id="pRestN">–</span></div>
     <div class="prob"><span>Activity</span><div class="bar"><i id="pAct" style="background:var(--act)"></i></div><span class="num" id="pActN">–</span></div>
     <div class="prob"><span>Stress</span><div class="bar"><i id="pStr" style="background:var(--stress)"></i></div><span class="num" id="pStrN">–</span></div>
-    <div class="note" id="voteNote">Alert needs 3 of the last 4 windows = stress.</div>
+    <div class="note" id="voteNote">Connect the glove to see the alert rule.</div>
   </section>
 
   <section class="card">
@@ -153,7 +153,7 @@
     <div class="tiles">
       <div class="tile"><div class="k">Heart rate</div><div class="v"><span id="hrV">–</span> <span class="u">bpm</span></div></div>
       <div class="tile"><div class="k">Skin conductance</div><div class="v"><span id="edaV">–</span> <span class="u">µS</span></div></div>
-      <div class="tile"><div class="k">Stress windows (last 4)</div><div class="v"><span id="votesV">–</span> <span class="u">/ 4</span></div></div>
+      <div class="tile"><div class="k">Stress windows <span id="votesK"></span></div><div class="v"><span id="votesV">–</span> <span class="u" id="votesU"></span></div></div>
     </div>
   </section>
 
@@ -200,6 +200,12 @@
     <input type="text" id="topicIn" placeholder="e.g. neurovitals-ravi-7f3k9q" autocomplete="off">
     <label for="topic2In">Backup contact ntfy topic (gets the alert if not handled within 2 minutes)</label>
     <input type="text" id="topic2In" placeholder="optional" autocomplete="off">
+    <label for="sensSel">Alert sensitivity (saved on the glove)</label>
+    <select id="sensSel" disabled style="font:inherit;padding:9px 11px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%">
+      <option value="1">Low: ≥75% sure + HR 12+ bpm above rest, all 4 windows (fewest false alarms)</option>
+      <option value="2">Medium: ≥65% sure + HR 8+ bpm above rest, 3 of 4 windows (recommended)</option>
+      <option value="3">High: ≥50% sure, 3 of 4 windows (original, most alerts)</option>
+    </select>
     <div class="row" style="margin-top:12px">
       <button id="saveBtn" class="primary">Save settings</button>
       <button id="notifBtn">Allow phone notifications</button>
@@ -277,7 +283,7 @@ async function connect() {
     st.addEventListener("characteristicvaluechanged", e => handleText(new TextDecoder().decode(e.target.value)));
     await st.startNotifications();
     setConn("Connected", "on");
-    $("calBtn").disabled = false;
+    $("calBtn").disabled = false; $("sensSel").disabled = false;
     if (!session.start) session.start = Date.now();
     log("Glove connected");
     requestWakeLock();
@@ -288,7 +294,7 @@ async function connect() {
 }
 function onDisconnect() {
   setConn("Disconnected");
-  $("calBtn").disabled = true;
+  $("calBtn").disabled = true; $("sensSel").disabled = true;
   log("Glove disconnected, trying to reconnect…");
   reconnect(1);
 }
@@ -301,7 +307,7 @@ async function reconnect(attempt) {
     cmdChar = await svc.getCharacteristic(CMD);
     st.addEventListener("characteristicvaluechanged", e => handleText(new TextDecoder().decode(e.target.value)));
     await st.startNotifications();
-    setConn("Connected", "on"); $("calBtn").disabled = false; log("Reconnected");
+    setConn("Connected", "on"); $("calBtn").disabled = false; $("sensSel").disabled = false; log("Reconnected");
   } catch (e) { setTimeout(() => reconnect(attempt + 1), 3000 * attempt); }
 }
 async function recalibrate() {
@@ -328,7 +334,8 @@ function handle(m, tSim) {
   lastRaw = m;
   const now = tSim || Date.now();
   const rec = { t: now, state: m.state || "?", cls: m.cls || null, hr: num(m.hr), eda: num(m.eda),
-                p: Array.isArray(m.p) ? m.p : null, votes: m.votes ?? null, alert: m.alert === 1 };
+                p: Array.isArray(m.p) ? m.p : null, votes: m.votes ?? null, alert: m.alert === 1,
+                need: m.need ?? 3, len: m.len ?? 4, thr: m.thr ?? 0, hrr: (typeof m.hrr === "number") ? m.hrr : null };
   hist.push(rec); if (hist.length > 5000) hist.shift();
   if (!session.start) session.start = now;
   render(rec);
@@ -345,7 +352,9 @@ const STATE_UI = {
 function render(r) {
   const card = $("stateCard");
   let ui;
-  if (r.state === "RUNNING" && STATE_UI[r.cls]) ui = STATE_UI[r.cls];
+  if (r.state === "RUNNING" && r.cls === "stress" && r.p && r.p[2] < r.thr)
+    ui = { cls: "st-warn", icon: "~", label: "Raised arousal", detail: "Possibly excitement or talking; not confident enough to count as stress." };
+  else if (r.state === "RUNNING" && STATE_UI[r.cls]) ui = STATE_UI[r.cls];
   else if (r.state === "CALIBRATING") ui = { cls: "st-warn", icon: "⧗", label: "Calibrating",
       detail: `Sit still and relax: learning your resting baseline (${progressText()}).` };
   else if (r.state === "NO_CONTACT") ui = { cls: "st-warn", icon: "✋", label: "No skin contact", detail: "Check the finger electrodes and the thumb sensor." };
@@ -361,6 +370,13 @@ function render(r) {
   $("hrV").textContent = r.hr ? Math.round(r.hr) : "–";
   $("edaV").textContent = r.eda ? r.eda.toFixed(2) : "–";
   $("votesV").textContent = r.votes ?? "–";
+  if (r.state === "RUNNING") {
+    $("votesK").textContent = `(last ${r.len})`; $("votesU").textContent = `/ ${r.len}`;
+    $("voteNote").textContent = `Alert when ${r.need} of the last ${r.len} windows (${r.len * WINDOW_S / 60} min) are stress with at least ${Math.round(r.thr * 100)}% confidence` +
+      ({ 1: " and heart rate 12+ bpm above your resting level.", 2: " and heart rate 8+ bpm above your resting level." }[lastRaw && lastRaw.sens] || ".") +
+      (r.hrr != null ? ` Heart rate now ${r.hrr >= 0 ? "+" : ""}${Math.round(r.hrr)} bpm vs rest.` : "");
+  }
+  if (lastRaw && lastRaw.sens && document.activeElement !== $("sensSel")) $("sensSel").value = String(lastRaw.sens);
   drawAll(); summary();
 }
 let lastRaw = null;
@@ -559,7 +575,8 @@ function startDemo() {
       const s = p.reduce((a, b) => a + b); const pn = p.map(v => +(v / s).toFixed(2));
       votes.push(ph === "stress" ? 1 : 0); if (votes.length > 4) votes.shift();
       const nv = votes.reduce((a, b) => a + b, 0);
-      m = { state: "RUNNING", cls: ph, p: pn, hr: base[0] + rnd(3), eda: base[1] + rnd(.08), votes: nv, alert: (ph === "stress" && nv === 3 && demoT === 20) ? 1 : 0 };
+      m = { state: "RUNNING", cls: ph, p: pn, hr: base[0] + rnd(3), eda: base[1] + rnd(.08), votes: nv,
+            need: 3, len: 4, thr: 0.5, sens: 3, alert: (ph === "stress" && nv === 3 && demoT === 20) ? 1 : 0 };
     }
     demoClock += WINDOW_S * 1000;                 // each demo tick = one 15 s window of simulated time
     handle(m, demoClock);
@@ -583,6 +600,12 @@ function downloadCsv() {
 /* ---------------- wiring ---------------- */
 $("connectBtn").onclick = connect;
 $("calBtn").onclick = recalibrate;
+$("sensSel").onchange = async () => {
+  const v = $("sensSel").value;
+  if (!cmdChar) return;
+  try { await cmdChar.writeValue(new TextEncoder().encode("SENS" + v)); log("Alert sensitivity set to " + $("sensSel").selectedOptions[0].text.split(":")[0]); }
+  catch (e) { log("Couldn't change sensitivity: " + e.message); }
+};
 $("demoBtn").onclick = startDemo;
 $("csvBtn").onclick = downloadCsv;
 $("saveBtn").onclick = saveSettings;
