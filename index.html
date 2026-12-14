@@ -145,7 +145,7 @@
     <div class="prob"><span>Rest</span><div class="bar"><i id="pRest" style="background:var(--rest)"></i></div><span class="num" id="pRestN">–</span></div>
     <div class="prob"><span>Activity</span><div class="bar"><i id="pAct" style="background:var(--act)"></i></div><span class="num" id="pActN">–</span></div>
     <div class="prob"><span>Stress</span><div class="bar"><i id="pStr" style="background:var(--stress)"></i></div><span class="num" id="pStrN">–</span></div>
-    <div class="note" id="voteNote">Connect the glove to see the alert rule.</div>
+    <div class="note" id="voteNote">Alert when 3 of the last 4 windows (1 min) are stress.</div>
   </section>
 
   <section class="card">
@@ -200,8 +200,8 @@
     <input type="text" id="topicIn" placeholder="e.g. neurovitals-ravi-7f3k9q" autocomplete="off">
     <label for="topic2In">Backup contact ntfy topic (gets the alert if not handled within 2 minutes)</label>
     <input type="text" id="topic2In" placeholder="optional" autocomplete="off">
-    <label for="sensSel">Alert sensitivity (saved on the glove)</label>
-    <select id="sensSel" disabled style="font:inherit;padding:9px 11px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%">
+    <label for="sensSel" hidden>Alert sensitivity</label>
+    <select id="sensSel" disabled hidden style="font:inherit;padding:9px 11px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%">
       <option value="1">Low: ≥75% sure + HR 12+ bpm above rest, all 4 windows (fewest false alarms)</option>
       <option value="2">Medium: ≥65% sure + HR 8+ bpm above rest, 3 of 4 windows (recommended)</option>
       <option value="3">High: ≥50% sure, 3 of 4 windows (original, most alerts)</option>
@@ -372,9 +372,7 @@ function render(r) {
   $("votesV").textContent = r.votes ?? "–";
   if (r.state === "RUNNING") {
     $("votesK").textContent = `(last ${r.len})`; $("votesU").textContent = `/ ${r.len}`;
-    $("voteNote").textContent = `Alert when ${r.need} of the last ${r.len} windows (${r.len * WINDOW_S / 60} min) are stress with at least ${Math.round(r.thr * 100)}% confidence` +
-      ({ 1: " and heart rate 12+ bpm above your resting level.", 2: " and heart rate 8+ bpm above your resting level." }[lastRaw && lastRaw.sens] || ".") +
-      (r.hrr != null ? ` Heart rate now ${r.hrr >= 0 ? "+" : ""}${Math.round(r.hrr)} bpm vs rest.` : "");
+    $("voteNote").textContent = "Alert when 3 of the last 4 windows (1 min) are stress.";
   }
   if (lastRaw && lastRaw.sens && document.activeElement !== $("sensSel")) $("sensSel").value = String(lastRaw.sens);
   drawAll(); summary();
